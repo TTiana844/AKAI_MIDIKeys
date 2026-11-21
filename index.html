@@ -1168,7 +1168,7 @@ function renderTeacher(){
       <div class="stat"><div class="slbl">Vyplnené bunky</div><div class="sval">${done}<span style="font-size:13px;font-weight:400;"> / ${studs.length*EX.length}</span></div></div>
       <div class="stat"><div class="slbl">Priemerná známka</div><div class="sval">${classAvg}</div></div>
     </div>`;
-  const legend=`<div style="font-size:11.5px;color:var(--color-text-secondary);margin:-6px 0 14px;">Klikni na bunku pre detail, komentár žiaka a ručnú zmenu známky. &nbsp; ✎ ručne upravená &nbsp; ⚠ viac odovzdaní toho istého cvičenia &nbsp; 👥 tímová práca &nbsp; … čaká na ručné hodnotenie</div>`;
+  const legend=`<div style="font-size:11.5px;color:var(--color-text-secondary);margin:-6px 0 14px;">Klikni na bunku pre detail, komentár žiaka a ručnú zmenu známky. &nbsp; ✎ ručne upravená &nbsp; ⚠ viac odovzdaní toho istého cvičenia &nbsp; ★ najlepší pokus (z neho je známka) &nbsp; 👥 tímová práca &nbsp; … čaká na ručné hodnotenie</div>`;
   const heads=EX.map(ex=>`<th title="${esc(ex.short)}">${ex.id}</th>`).join('');
   root.innerHTML=toolbar+stats+legend+`<div class="mx-wrap"><table class="mx">
       <thead><tr><th>#</th><th style="text-align:left;">Žiak</th>${heads}<th>Hotovo</th><th>Priem.</th></tr></thead>
@@ -1187,7 +1187,8 @@ function openCell(sid,exId){
     const best=bestAttempt(rec);
     const roles=[...rec.attempts].reverse().map(a=>a.roles).find(Boolean)||{};
     const members=rec.members.map(id=>esc(nameOf(id))+(roles[id]?` <em style="color:var(--color-text-tertiary);">(${esc(roles[id])})</em>`:'')).join(', ');
-    const atts=[...rec.attempts].reverse().map(a=>`<div class="att-row"><span>${esc(a.date)} ${esc(a.time)}</span><span>${a.pending?'<em style="color:#BA7517;">čaká na ručné hodnotenie</em>'+(a.err?` <span style="color:#A32D2D;font-size:11px;">(${esc(a.err)})</span>`:''):`${a.total} b. · známka <strong style="color:${GTC[a.grade]};">${a.grade}</strong>`}</span></div>`).join('');
+    const attBody=a=>a.pending?'':`<div class="rs" style="margin:6px 0;"><div class="rst">Zhrnutie AI</div><p>${esc(a.summary)}</p></div><div class="rs rs-g"><div class="rst">Silné stránky</div><p>${esc(a.strengths)}</p></div><div class="rs rs-r"><div class="rst">Na zlepšenie</div><p>${esc(a.improvements)}</p></div>${a.comm?`<div class="rs"><div class="rst">Komentár žiaka k tomuto pokusu</div><p style="white-space:pre-wrap;">${esc(a.comm)}</p></div>`:''}`;
+    const atts=[...rec.attempts].reverse().map(a=>`<details class="att-d"><summary class="att-row" style="cursor:pointer;"><span>${esc(a.date)} ${esc(a.time)}</span><span>${a.pending?'<em style="color:#BA7517;">čaká na ručné hodnotenie</em>'+(a.err?` <span style="color:#A32D2D;font-size:11px;">(${esc(a.err)})</span>`:''):`${a.total} b. · známka <strong style="color:${GTC[a.grade]};">${a.grade}</strong>${a===best?' ★':''}`}</span></summary>${attBody(a)}</details>`).join('');
     const bars=best?ex.criteria.map(cr=>{const sc=best.criteria&&best.criteria[cr.k]!==undefined?best.criteria[cr.k]:Math.round((best.total/100)*cr.m);const pct=Math.round((sc/cr.m)*100);const col=pct>=75?'#1D9E75':pct>=50?'#534AB7':pct>=35?'#BA7517':'#E24B4A';return`<div class="crit-row"><div class="cl">${esc(cr.n)}</div><div class="cb"><div class="cf" style="width:${pct}%;background:${col};"></div></div><div class="cn">${esc(sc)}/${cr.m}</div></div>`}).join(''):'';
     const lastA=rec.attempts[rec.attempts.length-1];
     const comm=(best&&best.comm)||(lastA&&lastA.comm)||'';
@@ -1195,7 +1196,7 @@ function openCell(sid,exId){
     return`<div class="cell-sub">
       <div style="font-size:12.5px;margin-bottom:6px;"><strong>${rec.members.length>1?'Tím':'Samostatne'}:</strong> ${members}</div>
       ${atts}
-      ${best?`<div class="rs" style="margin-top:10px;"><div class="rst">Zhrnutie AI (najlepší pokus)</div><p>${esc(best.summary)}</p></div>
+      ${best?`<div class="rs" style="margin-top:10px;"><div class="rst">Zhrnutie AI (najlepší pokus ★)</div><p>${esc(best.summary)}</p></div>
         <div class="rs"><div class="rst">Kritériá</div>${bars}</div>
         <div class="rs rs-g"><div class="rst">Silné stránky</div><p>${esc(best.strengths)}</p></div>
         <div class="rs rs-r"><div class="rst">Na zlepšenie</div><p>${esc(best.improvements)}</p></div>
