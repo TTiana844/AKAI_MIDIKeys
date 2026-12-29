@@ -1,10 +1,14 @@
 {
-  "name": "midikeys-ulohy-ai-hodnotenie",
-  "version": "1.0.0",
+  "name": "midikeys-ai-hodnotenie",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "Odovzdávací systém pre 10 cvičení s AKAI APC Key 25 a FL Studiom, s AI hodnotením cez Anthropic API (Vercel serverless funkcia).",
+  "description": "Odovzdávací systém pre 10 cvičení s AKAI APC Key 25 a FL Studiom, s AI hodnotením cez Anthropic API (Vercel serverless funkcie + Upstash Redis).",
   "scripts": {
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "test": "node test/pin.test.mjs && node test/similar.test.mjs && node test/oral.test.mjs && node test/evaluate.test.mjs"
+  },
+  "dependencies": {
+    "jpeg-js": "0.4.4"
   }
 }

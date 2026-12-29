@@ -1,141 +1,99 @@
-# AKAI APC Key 25 — odovzdávací systém s AI hodnotením
+# AKAI APC Key 25 (MIDI Keys) — odovzdávací systém s AI hodnotením
 
-Statická webová aplikácia (`index.html`) + Vercel serverless funkcie v `api/`,
-ktoré bezpečne volajú Anthropic API, hodnotenie ukladajú do databázy a poskytujú
-učiteľovi tabuľku známok. API kľúč sa nikdy neposiela do prehliadača — žije len na
-serveri ako premenná prostredia. Rovnaká architektúra ako Audio Lab, Launchpad
-Mini, OBS Lab a Insta360 Lab.
+Statická webová aplikácia (`index.html`) + Vercel serverless funkcie v `api/`, ktoré bezpečne volajú
+Anthropic API, ukladajú hodnotenie do databázy a poskytujú učiteľovi tabuľku známok. API kľúč sa nikdy
+neposiela do prehliadača — žije len na serveri ako premenná prostredia. Rovnaká architektúra ako
+OBS Lab a Insta360 Lab (kód triedy, osobný PIN, tímy aj samostatná práca, Google Drive odkaz, ručné
+známky, CSV export, ústne preskúšanie).
 
 ## Štruktúra projektu
 
 ```
 .
-├── index.html               # celá aplikácia (frontend, 10 cvičení, tutoriály)
-├── MIDI_Keys_Ucebnica.pdf   # kompletná ilustrovaná učebnica (12 kapitol)
+├── index.html                # celá aplikácia (frontend, 10 cvičení, tutoriály)
+├── MIDI_Keys_Ucebnica.pdf    # učebnica (35 strán), cvičenia odkazujú na konkrétne strany
+├── img/                      # 32 ilustrácií z učebnice (mkNN-K.png / .jpg)
 ├── api/
-│   ├── evaluate.js           # overí odovzdanie, zavolá Anthropic API a výsledok uloží do databázy
-│   ├── config.js             # verejne: aktívna trieda a mená na výber pre žiakov
-│   ├── teacher.js            # chránené heslom: tabuľka, triedy, ručné známky, mazanie
-│   └── _db.js                # pomocná vrstva nad Upstash Redis (nie je samostatná adresa)
-├── package.json
+│   ├── evaluate.js           # overí PIN a odovzdanie, SÁM zloží prompt, zavolá Anthropic API, uloží výsledok
+│   ├── config.js             # verejne: zoznam žiakov triedy podľa KÓDU TRIEDY
+│   ├── teacher.js            # chránené heslom: tabuľka, triedy, PIN-y, ústne preskúšanie, ručné známky
+│   ├── _prompt.js            # systémový prompt + bezpečnostné pravidlá — len na serveri
+│   ├── _exercises.js         # zadania, kritériá a referenčné údaje cvičení — len na serveri
+│   ├── _pin.js               # osobný PIN žiaka (hash so soľou, zámok po 5 chybách na 5 minút)
+│   ├── _similar.js           # porovnávanie obrázkov a komentárov v triede (🔁, len upozornenie)
+│   ├── _oral.js              # tri otázky na ústne preskúšanie z vlastnej práce žiaka
+│   ├── _guard.js             # detekcia pokusov o manipuláciu, limity, anonymný hash IP
+│   └── _db.js                # pomocná vrstva nad Upstash Redis (PROJECT = "midikeys")
+├── test/                     # automatické testy (npm test)
+├── package.json, package-lock.json
 ├── .gitignore
 └── README.md
 ```
 
-## Ako to funguje (odovzdávanie do databázy)
+## Cvičenia a kritériá
 
-- **Trieda a žiaci:** učiteľ vloží zoznam mien (max. 40) a tým vytvorí triedu. Žiaci si pri
-  odovzdávaní vyberú meno zo zoznamu — nepíšu ho, preto sa mená nerozchádzajú. Tímy
-  (cvičenia 5 a 9, 2–4 členovia s rolami) sa tiež skladajú z mien zo zoznamu.
-- **Jedno odovzdanie = jedno cvičenie pre jedného žiaka alebo pre celý tím.** Tímové odovzdanie
-  sa započíta každému členovi; odovzdať ho stačí jednému.
-- **Hodnotenie ukladá server**, nie prehliadač žiaka. Žiak nič nesťahuje ani neposiela a nemá
-  kde upraviť známku. Žiacka kópia hodnotenia v prehliadači slúži len na zobrazenie spätnej väzby.
+Kritériá sa líšia podľa cvičenia (každé má spolu 100 b.). Sú v poli `criteria` v `index.html` aj v
+`api/_exercises.js` — pri úprave zadania ich zmeň na **oboch** miestach.
+
+| Cv. | Téma | Režim | Kritériá (body) | Str. v PDF |
+|---|---|---|---|---|
+| 1 | Prvé zapojenie a MIDI komunikácia | samostatne | USB 25, MIDI Settings 25, Ableton vs FL Studio 25, test 25 | 3 |
+| 2 | Hra na klávesoch — stupnica C dur | samostatne | tóny 35, smer 25, tempo 25, bez chýb 15 | 7 |
+| 3 | Akordy na klávesnici | samostatne | tóny 40, súzvuk 30, držanie 20, bez chýb 10 | 10 |
+| 4 | Pady ako bicie nástroje (Drum Mode / FPC) | samostatne | kick 30, snare 30, hi-hat 20, tempo 20 | 13 |
+| 5 | Clip Launch — pady ako spúšťače klipov | tím / solo | priradenie 35, poradie 35, oneskorenie 15, tímová spolupráca 15 | 19 |
+| 6 | Ovládače — hlasitosť, panoráma a MIDI CC | samostatne | hlasitosť 35, panoráma 25, plynulosť 25, otestované 15 | 16 |
+| 7 | Vlastné MIDI mapovanie vo FL Studiu | samostatne | priradenia 40, bez kolízií 30, funkčnosť 30 | 22 |
+| 8 | Efekty a automatizácie | samostatne | efekt 30, plynulosť 30, automatizácia 20, bez skreslenia 20 | 16 |
+| 9 | Kompletný projekt — celá skladba | tím / solo | 7 kritérií (bicie, basa/melódia, akordy, efekty, Clip Launch, automatizácia, export) | 25 |
+| 10 | Riešenie problémov | samostatne | MIDI 25, mapovanie 25, buffer 25, vlastný príklad 25 | 28 |
+
+Slovník je na str. 34, zdroje na str. 35, odovzdávací protokol na str. 2. Ak PDF premenuješ, uprav
+konštantu `BOOK` v `index.html`; ak zmeníš strany, uprav `page:` pri cvičeniach a `BOOK_PAGES`.
+
+Známka: 86–100 = 1, 70–85 = 2, 56–69 = 3, 40–55 = 4, 0–39 = 5 (funkcia `gradeFor` v `api/evaluate.js`).
+
+**Bez použiteľného obrázka** (iba video, audio alebo MIDI súbory) AI nevidí výsledok práce, preto
+každé kritérium môže mať najviac 65 % svojho maxima (konštanta `NO_IMAGE_CAP`).
+
+## Bezpečnosť
+
+Server rozhoduje o všetkom dôležitom, prehliadač posiela len údaje žiaka (`meta` + obrázky).
+
+- **Prompt, model (`claude-haiku-4-5-20251001`) a limity určuje server.** Požiadavka so `system`,
+  `messages`, `model` alebo `max_tokens` sa odmietne. Kritériá nevie žiak zmeniť (berú sa zo servera).
+- **Osobný PIN** (4 číslice): zadáva ho pri každom odovzdaní, v databáze je len hash so soľou.
+  5 nesprávnych pokusov = zámok na 5 minút. Pri tíme zadáva PIN ten, kto odovzdáva.
+- **Komentár žiaka je nedôveryhodný údaj**: pokus o ovplyvnenie AI (🚩) obmedzí výsledok a označí odovzdanie.
+- **Kontrola kopírovania (🔁)** a **ústne preskúšanie (🗣)**: len pomôcky pre učiteľa, známku sama nemenia.
+- **Limity:** 6 odovzdaní na žiaka a cvičenie za 5 minút; 300 požiadaviek na IP za 5 minút.
+
+Podrobnosti zmien oproti predošlej verzii sú v `README-ZMENY.md`.
+
+## Nasadenie
+
+1. **GitHub:** nový repozitár; nahraj všetko z tohto balíka (vrátane priečinkov `api/`, `img/`, `test/`
+   a súborov `package.json`, `package-lock.json`, `.gitignore`) **naraz v jednom commite**.
+2. **Vercel:** Add New → Project → vyber repozitár, Framework Preset **Other**.
+3. **Environment Variables** (Production, Preview aj Development), potom Redeploy:
+   - `ANTHROPIC_API_KEY` (nový kľúč, pozri README-ZMENY), `TEACHER_PASSWORD`,
+   - `PIN_SALT` (dlhý náhodný text; rovnaký ako v ostatných projektoch so spoločnou databázou, neskôr ho nemeň),
+   - premenné databázy (`KV_REST_API_URL` + `KV_REST_API_TOKEN` alebo `UPSTASH_REDIS_REST_URL` +
+     `UPSTASH_REDIS_REST_TOKEN`; Vercel → Storage → Upstash Redis → Connect Project). Ak databázu už máš
+     z iného projektu (Insta360, OBS), pripoj tú istú — triedy aj PIN-y sa zdieľajú.
+4. **Prvé spustenie:** Učiteľský prehľad → heslo → (trieda už môže existovať) → **PIN-y žiakov** →
+   *Vytvoriť chýbajúce PIN-y* → *Vytlačiť lístky* → daj žiakom kód triedy.
+5. Odporúčanie: v Anthropic Console dedikovaný Workspace, mesačný limit a upozornenia na 50 % a 80 %.
+6. Testy na vlastnom počítači: `npm install` a `npm test`.
+
+## Ako to funguje
+
+- **Povinné pri odovzdaní:** meno zo zoznamu, osobný PIN, aspoň jeden súbor (screenshot alebo nahrávka),
+  komentár (min. 15 znakov) a odkaz na Google Drive. **Selfcheck** je len tvrdenie žiaka — AI ho nepočíta ako dôkaz.
+- **Hodnotenie ukladá server.** Body kritérií a známku prepočíta server (kritériá sa orežú na maximum,
+  `total` je súčet, známka podľa tabuľky).
 - **Opakované odovzdanie:** uchová sa posledných 10 pokusov, do tabuľky ide najlepší.
-- **Ak AI zlyhá**, odovzdanie sa zaznamená ako „čaká na ručné hodnotenie“ (v tabuľke „…“) a
-  známku zadáš ručne. Žiak dostane len orientačný odhad.
-- **Učiteľ** (záložka *Učiteľský prehľad*, za heslom) vidí tabuľku žiaci × 10 cvičení, v detaile
-  komentár žiaka, odkaz na jeho súbory na Google Drive, role v tíme a hodnotenie AI. Môže zadať
-  ručnú známku (platí len pre daného žiaka) a exportovať tabuľku do CSV pre Excel.
-- **Nový školský rok:** *Nová trieda* → vlož nový zoznam. Stará trieda ostáva uložená aj s
-  hodnoteniami (prepínač hore).
-- **Viac projektov, jedna databáza:** zoznam tried je spoločný pre všetky aplikácie (Mixpult,
-  Launchpad, MIDI Keys, …), ktoré používajú tú istú databázu — zoznam žiakov vložíš raz.
-  Odovzdania a ručné známky sú oddelené podľa projektu (konštanta `PROJECT` v `api/_db.js`).
-  Zmazanie triedy zmaže jej známky vo všetkých projektoch.
-- Screenshoty sa v databáze neukladajú — AI ich vidí pri odovzdaní a súbory majú žiaci na
-  zdieľanom Google Drive (odkaz na Google Drive je pri odovzdaní povinný a uloží sa k odovzdaniu).
-- Zo žiackej časti zmizla „učiteľská korekcia známky“ — známku mení len učiteľ v tabuľke.
-
-## Čo je nové v tejto verzii
-
-- **Terminológia opravená podľa reálneho hardvéru** — APC Key 25 má 8
-  otočných ovládačov (knobov), nie fadery. Cvičenie 6 je teraz „Ovládače —
-  hlasitosť, panoráma a MIDI CC" (predtým nesprávne „Fadery"), cvičenie 5 je
-  „Clip Launch" (predtým „Session Mode") — presne podľa oficiálneho názvoslovia
-  APC Key 25 a Ableton Live.
-- **Každé cvičenie má teraz 2–4 skutočné ilustrácie** z ilustrovanej učebnice
-  (schéma zapojenia/princípu, krok vo FL Studiu, krok na zariadení, veľká
-  infografika) namiesto jedného generického diagramu — spolu 32 obrázkov
-  naprieč 10 cvičeniami, optimalizované na ~15–130 KB/kus.
-- **Link na celú učebnicu** — dlaždica „Celá učebnica (PDF)" v hlavičke
-  appky otvára `MIDI_Keys_Ucebnica.pdf` v novej karte. Každé cvičenie má
-  navyše odkaz priamo na konkrétnu kapitolu a stranu (`#page=N`) v učebnici,
-  overené proti reálnemu obsahu PDF.
-- **Samotná učebnica bola opravená** — pôvodný súbor mal formátovacie chyby
-  (farebné boxy a číslované zoznamy sa lámali cez zlom strany, čím vznikali
-  takmer prázdne strany), veľké neoptimalizované obrázky (9,2 MB) a
-  nesúlad medzi obsahom a nadpisom kapitoly 7. Opravená verzia: 35 strán
-  (namiesto 43), 1,8 MB (namiesto 9,2 MB), žiadne rozbité boxy.
-
-## Architektúra a optimalizácia nákladov (rovnaká ako ostatné projekty)
-
-- **Model `claude-haiku-4-5-20251001`**, `max_tokens: 1500`.
-- **Prompt caching** — systémový prompt rozdelený na veľký spoločný blok
-  pravidiel hodnotenia (`cache_control:{type:"ephemeral"}`) + malý premenlivý
-  blok s kritériami konkrétneho cvičenia.
-- **Evidence-first grading** — bez aspoň jedného priloženého súboru a bez
-  zmysluplného komentára (min. ~15 znakov) sa práca nedá odovzdať. Checklist
-  sám osebe nestačí na vysoké skóre.
-- **Odovzdania sa ukladajú do databázy (Upstash Redis)** — export/import `.json` odpadol.
-
-## 1. Nahratie na GitHub
-
-```bash
-git init
-git add .
-git commit -m "MIDI Keys (APC Key 25) - opravena ucebnica a ilustracie"
-git branch -M main
-git remote add origin https://github.com/<tvoj-ucet>/<repo>.git
-git push -u origin main
-```
-
-## 2. Import projektu do Vercelu
-
-1. vercel.com → Add New → Project.
-2. Vyber svoj GitHub repozitár.
-3. Framework Preset: **Other**. Build Command a Output Directory nechaj
-   prázdne/predvolené.
-
-## 3. Nastavenie API kľúča
-
-1. Settings → Environment Variables:
-   - Name: `ANTHROPIC_API_KEY`
-   - Value: kľúč z console.anthropic.com/settings/keys (Scope: Default)
-   - Environment: Production, Preview aj Development.
-2. Deployments → Redeploy (bez "Use existing Build Cache").
-3. API kľúč nikdy neukladaj do súborov v repozitári (ani do `.txt` poznámok) — patrí
-   len do Environment Variables vo Verceli.
-
-### Databáza (Upstash Redis)
-
-1. Vo Verceli otvor projekt → **Storage** (alebo **Marketplace**) → **Upstash Redis** → vytvor
-   databázu (bezplatný plán, región v EÚ) a **Connect Project**. Ak už databázu máš z iného
-   projektu (Launchpad, Mixpult), pripoj tú istú — zoznam tried sa potom zdieľa.
-2. Vercel sám pridá premenné `KV_REST_API_URL` a `KV_REST_API_TOKEN` (alebo
-   `UPSTASH_REDIS_REST_URL` a `UPSTASH_REDIS_REST_TOKEN` — podporované sú obe dvojice).
-
-### Heslo učiteľa
-
-Vo Vercel → Settings → Environment Variables pridaj `TEACHER_PASSWORD` (môže byť rovnaké vo
-všetkých projektoch), Production + Preview + Development, potom **Redeploy**.
-
-### Prvé spustenie
-
-Otvor appku → **Učiteľský prehľad** → prihlás sa heslom → **Nová trieda** → názov (napr.
-`4.A 2026/27`) a zoznam žiakov, jeden na riadok → **Uložiť**. (Ak triedu už vytvoril iný projekt
-na rovnakej databáze, objaví sa tu automaticky.)
-
-## 4. Otestovanie
-
-Vyber cvičenie, rozbaľ tutoriál a over, že sa zobrazujú všetky ilustrácie.
-Klikni na „Podrobný výklad — Kapitola N v celej učebnici" a over, že sa PDF
-otvorí na správnej strane. Vyber svoje meno, priloz súbor, napíš komentár,
-odošli — appka zavolá `/api/evaluate`, vráti skutočné AI hodnotenie a odovzdanie sa objaví
-v učiteľskej tabuľke.
-
-## Aktualizácia obsahu
-
-Stačí nahradiť `index.html` alebo `MIDI_Keys_Ucebnica.pdf` v repozitári. Ak
-zmeníš názov PDF súboru, uprav aj odkazy `href` v `index.html` (hlavička +
-odkazy „Podrobný výklad" v jednotlivých tutoriáloch).
+- **Ak AI zlyhá,** odovzdanie sa zaznamená ako „čaká na ručné hodnotenie“ a známku zadáš ručne.
+- **Obrázky** sa v prehliadači zmenšia (dlhšia strana max. 1400 px, JPEG), AI dostane najviac 4.
+- **Model:** predvolene `claude-haiku-4-5-20251001`; zmena cez premennú prostredia `EVAL_MODEL` + Redeploy.
+- **Metodická príručka pre učiteľa** zatiaľ pre MIDI Keys nie je súčasťou aplikácie (v OBS Lab je v `api/_handbook.js`).
